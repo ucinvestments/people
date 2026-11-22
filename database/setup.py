@@ -22,6 +22,7 @@ from database import (
 )
 from database.schema.categories import seed_categories
 from database.connection import close_db
+from database.organization_chart import initialize_organization_chart
 
 logging.basicConfig(
     level=logging.INFO,
@@ -57,6 +58,7 @@ def setup_database(drop_existing=False):
 
         logger.info("Seeding categories...")
         seed_categories(db)
+        initialize_organization_chart(db)
 
         logger.info("Database setup completed successfully!")
 

@@ -3,6 +3,7 @@
   import Hero from "$lib/components/Hero.svelte";
   import Container from "$lib/components/Container.svelte";
   import Button from "$lib/components/Button.svelte";
+  import EditorKey from "$lib/components/EditorKey.svelte";
   import { ApiError, postJson } from "$lib/api";
 
   type Status = { type: "success" | "error"; message: string } | null;
@@ -39,6 +40,7 @@
     { key: "end_date", label: "End Date", type: "date" },
   ];
 
+  let editorKey = $state("");
   let personValues = $state<Record<string, string>>(
     Object.fromEntries(personFields.map((f) => [f.key, ""])),
   );
@@ -56,10 +58,10 @@
   const personDisabled = $derived(!personValues.first_name.trim() || !personValues.last_name.trim());
   const orgDisabled = $derived(!orgValues.name.trim());
 
-  function parseNum(v: string): number | undefined {
-    if (!v.trim()) return undefined;
+  function parseNum(v: string | number | undefined): number | undefined {
+    if (v == null || String(v).trim() === "") return undefined;
     const n = Number(v);
-    return Number.isNaN(n) ? undefined : n;
+    return Number.isSafeInteger(n) ? n : undefined;
   }
 
   function buildPersonPayload() {
@@ -131,6 +133,7 @@
       const created = await postJson<Record<string, unknown>, { id: number; first_name: string; last_name: string }>(
         "/api/people",
         buildPersonPayload(),
+        editorKey,
       );
       personStatus = {
         type: "success",
@@ -160,6 +163,7 @@
       const created = await postJson<Record<string, unknown>, { id: number; name: string; slug: string }>(
         "/api/organizations",
         buildOrgPayload(),
+        editorKey,
       );
       orgStatus = {
         type: "success",
@@ -184,6 +188,7 @@
 />
 
 <Container>
+  <EditorKey bind:value={editorKey} />
   <div class="grid">
     <form class="form-card" onsubmit={submitPerson}>
       <div class="form-header">
@@ -226,7 +231,7 @@
         </div>
       {/if}
 
-      <Button variant="primary" icon="mdi:plus" disabled={personDisabled || personLoading}>
+      <Button variant="primary" icon="mdi:plus" disabled={personDisabled || personLoading || !editorKey.trim()}>
         {personLoading ? "Creating…" : "Create Person"}
       </Button>
     </form>
@@ -272,7 +277,7 @@
         </div>
       {/if}
 
-      <Button variant="primary" icon="mdi:plus" disabled={orgDisabled || orgLoading}>
+      <Button variant="primary" icon="mdi:plus" disabled={orgDisabled || orgLoading || !editorKey.trim()}>
         {orgLoading ? "Creating…" : "Create Organization"}
       </Button>
     </form>

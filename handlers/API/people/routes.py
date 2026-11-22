@@ -1,6 +1,7 @@
 """People endpoints for creating and updating person records."""
 
 from flask import Blueprint, jsonify, request
+from psycopg import Error
 
 from database import (
     get_db_connection,
@@ -8,8 +9,11 @@ from database import (
     SocialMediaModel,
     ContactInfoModel,
 )
+from ..editor import database_error, require_editor
 
 people_api = Blueprint("people_api", __name__, url_prefix="/api/people")
+people_api.before_request(require_editor)
+people_api.register_error_handler(Error, database_error)
 
 PERSON_FIELDS = {
     "first_name",
@@ -44,11 +48,9 @@ CONTACT_EXTRA_FIELDS = {
 }
 
 
-def _load_models():
+def _load_models(db):
     """Instantiate database-backed models."""
-    db = get_db_connection()
     return (
-        db,
         PersonModel(db),
         SocialMediaModel(db),
         ContactInfoModel(db),
@@ -73,6 +75,8 @@ def _serialize_person(person_model, social_model, contact_model, person_id):
 def create_person():
     """Create a person record with optional social media & contact data."""
     payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return jsonify(error="A person object is required."), 400
 
     first_name = payload.get("first_name")
     last_name = payload.get("last_name")
@@ -90,8 +94,8 @@ def create_person():
     person_data["first_name"] = first_name
     person_data["last_name"] = last_name
 
-    db, person_model, social_model, contact_model = _load_models()
-    try:
+    with get_db_connection().transaction() as db:
+        person_model, social_model, contact_model = _load_models(db)
         person_id = person_model.create(person_data)
 
         for entry in payload.get("social_media") or []:
@@ -138,10 +142,6 @@ def create_person():
         person = _serialize_person(person_model, social_model, contact_model, person_id)
         return jsonify(person), 201
 
-    except Exception as exc:  # pragma: no cover - surfaced via API
-        return jsonify({"error": str(exc)}), 500
-
-
 def _resolve_person(person_model, identifier, lookup):
     """Resolve a person record by id or name."""
     if identifier is not None:
@@ -182,10 +182,18 @@ def _resolve_person(person_model, identifier, lookup):
 def update_person():
     """Update core person fields and optional social/contact records."""
     payload = request.get_json(silent=True) or {}
-    if not payload:
+    if not isinstance(payload, dict) or not payload:
         return jsonify({"error": "Request body is required"}), 400
 
+    with get_db_connection().transaction() as db:
+        return _update_person(db, payload)
+
+
+def _update_person(db, payload):
     lookup = payload.get("lookup", {})
+    updates_source = payload.get("updates", payload)
+    if not isinstance(lookup, dict) or not isinstance(updates_source, dict):
+        return jsonify(error="Lookup and updates must be objects."), 400
     identifier = payload.get("id") or payload.get("person_id")
 
     # Allow lookup fields at top level when lookup dict omitted.
@@ -193,7 +201,7 @@ def update_person():
         if payload.get(key) and key not in lookup:
             lookup[key] = payload[key]
 
-    db, person_model, social_model, contact_model = _load_models()
+    person_model, social_model, contact_model = _load_models(db)
     try:
         person = _resolve_person(person_model, identifier, lookup)
     except ValueError as err:
@@ -202,7 +210,6 @@ def update_person():
     if not person:
         return jsonify({"error": "Person not found"}), 404
 
-    updates_source = payload.get("updates", payload)
     update_data = {
         key: updates_source.get(key)
         for key in PERSON_FIELDS

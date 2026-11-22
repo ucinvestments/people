@@ -1,17 +1,3 @@
-import { env } from "$env/dynamic/public";
-
-const DEFAULT_BASE_URL = (env.PUBLIC_API_BASE_URL || "http://localhost:5000").replace(
-  /\/$/,
-  "",
-);
-
-const toUrl = (path: string) => {
-  if (!path) {
-    throw new Error("API path is required");
-  }
-  return `${DEFAULT_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
-};
-
 const parseJsonSafely = async (response: Response) => {
   const text = await response.text();
   if (!text) return null;
@@ -37,16 +23,15 @@ const sendJson = async <TBody extends Record<string, unknown>, TResult>(
   method: JsonMethod,
   path: string,
   body: TBody,
-  init?: RequestInit,
+  editorKey: string,
 ): Promise<TResult> => {
-  const response = await fetch(toUrl(path), {
+  const response = await fetch(path, {
     method,
     headers: {
       "Content-Type": "application/json",
-      ...(init?.headers || {}),
+      Authorization: `Bearer ${editorKey.trim()}`,
     },
     body: JSON.stringify(body),
-    ...init,
   });
 
   const data = await parseJsonSafely(response);
@@ -66,15 +51,15 @@ const sendJson = async <TBody extends Record<string, unknown>, TResult>(
 export async function postJson<TBody extends Record<string, unknown>, TResult>(
   path: string,
   body: TBody,
-  init?: RequestInit,
+  editorKey: string,
 ): Promise<TResult> {
-  return sendJson("POST", path, body, init);
+  return sendJson("POST", path, body, editorKey);
 }
 
 export async function putJson<TBody extends Record<string, unknown>, TResult>(
   path: string,
   body: TBody,
-  init?: RequestInit,
+  editorKey: string,
 ): Promise<TResult> {
-  return sendJson("PUT", path, body, init);
+  return sendJson("PUT", path, body, editorKey);
 }

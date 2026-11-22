@@ -5,20 +5,11 @@
   import SearchInput from "$lib/components/SearchInput.svelte";
   import Card from "$lib/components/Card.svelte";
   import OrgChart from "$lib/components/OrgChart.svelte";
-  import {
-    ucInvestmentsOrg,
-    leadershipOrg,
-    governanceOrg,
-  } from "$lib/data/organizations";
   import type { Organization } from "$lib/types";
+  import type { PageProps } from "./$types";
 
-  const rootNode: Organization = {
-    id: "uc-org-root",
-    name: "UC Organisations",
-    type: "office",
-    description: "University of California Investment Office structure",
-    children: [leadershipOrg, governanceOrg, ucInvestmentsOrg],
-  };
+  let { data }: PageProps = $props();
+  const rootNode = $derived(data.chart);
 
   let searchQuery = $state("");
   let selectedOrg = $state<Organization | null>(null);
@@ -68,8 +59,8 @@
 </script>
 
 <Hero
-  title="UC Organisations Hierarchy"
-  subtitle="Explore the Office of the Chief Investment Officer — committees, departments, and reporting lines."
+  title="UC Organization Chart"
+  subtitle="Explore UC organizations and reporting lines. Current coverage includes UC Investments and related leadership and governance."
 />
 
 <Container>
@@ -125,14 +116,15 @@
 {#if modalOpen && selectedOrg}
   <div
     class="modal-backdrop"
-    onclick={closeModal}
+    onclick={(event) => {
+      if (event.target === event.currentTarget) closeModal();
+    }}
     onkeydown={(e) => e.key === "Escape" && closeModal()}
     role="button"
     tabindex="-1"
   >
     <div
       class="modal"
-      onclick={(e) => e.stopPropagation()}
       role="dialog"
       tabindex="-1"
       aria-labelledby="modal-title"
@@ -141,6 +133,7 @@
         <Icon icon="mdi:close" />
       </button>
       <h2 id="modal-title" class="modal-title">{selectedOrg.name}</h2>
+      <a href={`/edit?organization=${encodeURIComponent(selectedOrg.id)}#edit-organization`}>Edit organization</a>
 
       <div class="modal-field">
         <h3 class="field-label">Type</h3>

@@ -139,7 +139,7 @@ class OrganizationModel(BaseRepository):
                     SELECT * FROM organizations
                     WHERE parent_id = %s
 
-                    UNION ALL
+                    UNION
 
                     -- Recursive case: children of children
                     SELECT o.* FROM organizations o

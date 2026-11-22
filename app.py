@@ -18,10 +18,13 @@ from common.utils import (
     get_scrape_statistics,
     load_scraper_module
 )
+from handlers.API import organizations_api, people_api
 
 
 app = Flask(__name__)
 app.config.update(FLASK_CONFIG)
+app.register_blueprint(organizations_api)
+app.register_blueprint(people_api)
 
 # Track running scrapers
 running_scrapers = {}
@@ -117,16 +120,6 @@ def api_status():
         org_stats.append(stats)
 
     return jsonify(org_stats)
-
-
-@app.route('/api/organization/<path:org_dir>')
-def api_organization(org_dir):
-    """Get organization data as JSON."""
-    org_data = load_organization_data(org_dir)
-    if not org_data:
-        return jsonify({'error': 'Organization not found'}), 404
-
-    return jsonify(org_data)
 
 
 @app.route('/scrape/<path:org_dir>', methods=['POST'])

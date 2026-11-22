@@ -107,6 +107,29 @@ python -m flask --version
 
 ## Usage
 
+### UC organization chart
+
+The chart is intended to cover organizations, reporting lines, and people across the UC system. The initial dataset covers UC Investments and related leadership and governance.
+
+With the Python dependencies installed, set `DATABASE_URL` in the root `.env` to a PostgreSQL database. Set `UC_ORGANISATIONS_EDITOR_KEY` to a secret generated with `openssl rand -hex 32` if you need to create or edit records.
+
+```bash
+python database/setup.py setup
+FLASK_HOST=127.0.0.1 python app.py
+```
+
+In a second terminal:
+
+```bash
+cd webapp
+bun install --frozen-lockfile
+API_BASE_URL=http://127.0.0.1:5000 bun run dev
+```
+
+Open the URL printed by Vite. Select an organization's info button, then **Edit organization**. Enter the editor key, make the change, and select **Update Organization**. **View organization chart** reloads the saved hierarchy from PostgreSQL. To create an organization within the chart, use an existing chart organization's ID as its parent.
+
+Run `setup` on an existing database to add and seed the chart. Subsequent setup runs preserve saved edits. In a hosted environment, set `API_BASE_URL` to the Flask service URL on the SvelteKit server and use HTTPS for both services.
+
 ### Web Interface
 
 #### Start the Flask App

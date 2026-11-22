@@ -1,11 +1,16 @@
 """Organization data endpoints."""
 
 from flask import Blueprint, jsonify, request
+from psycopg import Error
 
 from common.utils import load_organization_data, normalize_name
 from database import get_db_connection, OrganizationModel, CategoryModel
+from database.organization_chart import CHART_ROOT_PATH, read_organization_chart
+from ..editor import database_error, require_editor
 
 organizations_api = Blueprint("organizations_api", __name__, url_prefix="/api")
+organizations_api.before_request(require_editor)
+organizations_api.register_error_handler(Error, database_error)
 
 ORGANIZATION_FIELDS = {
     "name",
@@ -20,6 +25,7 @@ ORGANIZATION_FIELDS = {
     "start_date",
     "end_date",
     "is_active",
+    "chart_type",
 }
 
 
@@ -30,6 +36,14 @@ def get_organization(org_dir: str):
     if not org_data:
         return jsonify({"error": "Organization not found"}), 404
     return jsonify(org_data)
+
+
+@organizations_api.get("/organizations/chart")
+def get_organization_chart():
+    chart = read_organization_chart(get_db_connection())
+    if chart is None:
+        return jsonify(error="The UC organization chart has not been initialized."), 503
+    return jsonify(chart), 200, {"Cache-Control": "no-store"}
 
 
 def _resolve_category(category_model, payload):
@@ -64,6 +78,8 @@ def _resolve_parent(org_model, payload):
         if parent:
             return parent["id"]
 
+    if directory_path or parent_slug:
+        raise ValueError("The specified parent organization could not be found.")
     return None
 
 
@@ -71,9 +87,13 @@ def _resolve_parent(org_model, payload):
 def create_organization_entry():
     """Create or upsert an organization record."""
     payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return jsonify(error="An organization object is required."), 400
     name = payload.get("name")
-    if not name:
+    if not isinstance(name, str) or not name.strip():
         return jsonify({"error": "Organization name is required"}), 400
+    if payload.get("directory_path") == CHART_ROOT_PATH:
+        return jsonify(error="The chart root path is reserved."), 400
 
     slug = payload.get("slug") or normalize_name(name)
 
@@ -106,8 +126,6 @@ def create_organization_entry():
 
     except ValueError as err:
         return jsonify({"error": str(err)}), 400
-    except Exception as exc:  # pragma: no cover - surfaced to client
-        return jsonify({"error": str(exc)}), 500
 
 
 def _resolve_organization(org_model, payload):
@@ -176,10 +194,16 @@ def _resolve_organization(org_model, payload):
 def update_organization_entry():
     """Update organization details."""
     payload = request.get_json(silent=True) or {}
-    if not payload:
+    if not isinstance(payload, dict) or not payload:
         return jsonify({"error": "Request body is required"}), 400
 
-    db = get_db_connection()
+    with get_db_connection().transaction() as db:
+        with db.get_cursor() as cursor:
+            cursor.execute("LOCK TABLE organizations IN SHARE ROW EXCLUSIVE MODE")
+        return _update_organization(db, payload)
+
+
+def _update_organization(db, payload):
     org_model = OrganizationModel(db)
     category_model = CategoryModel(db)
 
@@ -192,17 +216,27 @@ def update_organization_entry():
         return jsonify({"error": "Organization not found"}), 404
 
     updates_source = payload.get("updates", payload)
+    if not isinstance(updates_source, dict):
+        return jsonify(error="An updates object is required."), 400
+    if updates_source.get("directory_path") == CHART_ROOT_PATH:
+        return jsonify(error="The chart root path is reserved."), 400
 
     try:
         category_id = _resolve_category(category_model, updates_source)
-    except ValueError as err:
+        parent_id = _resolve_parent(org_model, updates_source)
+        if parent_id is not None:
+            parent_id = int(parent_id)
+    except (ValueError, TypeError) as err:
         return jsonify({"error": str(err)}), 400
 
     if category_id is not None:
         updates_source["category_id"] = category_id
 
-    parent_id = _resolve_parent(org_model, updates_source)
     if parent_id is not None:
+        if parent_id == record["id"] or any(
+            node["id"] == parent_id for node in org_model.get_all_descendants(record["id"])
+        ):
+            return jsonify(error="An organization cannot be moved under itself or one of its descendants."), 400
         updates_source["parent_id"] = parent_id
 
     update_data = {
@@ -213,6 +247,10 @@ def update_organization_entry():
 
     if not update_data:
         return jsonify({"error": "No updatable fields supplied"}), 400
+    if record["directory_path"] == CHART_ROOT_PATH and (
+        {"parent_id", "directory_path", "is_active"} & update_data.keys()
+    ):
+        return jsonify(error="The chart root must remain active and in place."), 400
 
     org_model.update(record["id"], update_data)
     refreshed = org_model.find_by_id(record["id"])

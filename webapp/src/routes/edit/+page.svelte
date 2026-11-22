@@ -3,7 +3,10 @@
   import Hero from "$lib/components/Hero.svelte";
   import Container from "$lib/components/Container.svelte";
   import Button from "$lib/components/Button.svelte";
+  import EditorKey from "$lib/components/EditorKey.svelte";
   import { ApiError, putJson } from "$lib/api";
+  import { page } from "$app/state";
+  import { untrack } from "svelte";
 
   type Status = { type: "success" | "error"; message: string } | null;
   type Tri = "" | "true" | "false";
@@ -41,7 +44,8 @@
     { key: "end_date", label: "End Date", type: "date" },
   ];
 
-  let personId = $state("");
+  let editorKey = $state("");
+  let personId = $state<number>();
   let personValues = $state<Record<string, string>>(
     Object.fromEntries(personEditFields.map((f) => [f.key, ""])),
   );
@@ -49,7 +53,7 @@
   let personStatus = $state<Status>(null);
   let personLoading = $state(false);
 
-  let orgId = $state("");
+  let orgId = $state(untrack(() => parseNum(page.url.searchParams.get("organization"))));
   let orgValues = $state<Record<string, string>>(
     Object.fromEntries(orgEditFields.map((f) => [f.key, ""])),
   );
@@ -57,13 +61,13 @@
   let orgStatus = $state<Status>(null);
   let orgLoading = $state(false);
 
-  const personDisabled = $derived(!personId.trim());
-  const orgDisabled = $derived(!orgId.trim());
+  const personDisabled = $derived(!personId || !editorKey.trim());
+  const orgDisabled = $derived(!orgId || !editorKey.trim());
 
-  function parseNum(v: string): number | undefined {
-    if (!v.trim()) return undefined;
+  function parseNum(v: string | number | null | undefined): number | undefined {
+    if (v == null || String(v).trim() === "") return undefined;
     const n = Number(v);
-    return Number.isNaN(n) ? undefined : n;
+    return Number.isSafeInteger(n) ? n : undefined;
   }
 
   function buildPersonPayload() {
@@ -158,6 +162,7 @@
       const updated = await putJson<typeof payload, { id: number; first_name: string; last_name: string }>(
         "/api/people",
         payload,
+        editorKey,
       );
       personStatus = {
         type: "success",
@@ -182,6 +187,7 @@
       const updated = await putJson<typeof payload, { id: number; name: string; slug: string }>(
         "/api/organizations",
         payload,
+        editorKey,
       );
       orgStatus = {
         type: "success",
@@ -204,6 +210,7 @@
 />
 
 <Container>
+  <EditorKey bind:value={editorKey} />
   <div class="grid">
     <form class="form-card" onsubmit={submitPerson}>
       <div class="form-header">
@@ -258,7 +265,7 @@
       </Button>
     </form>
 
-    <form class="form-card" onsubmit={submitOrg}>
+    <form id="edit-organization" class="form-card" onsubmit={submitOrg}>
       <div class="form-header">
         <h3 class="form-title">Edit Organization</h3>
         <p class="form-desc">PUT /api/organizations — partial update. Blank fields are ignored.</p>
@@ -309,6 +316,9 @@
       <Button variant="primary" icon="mdi:content-save" disabled={orgDisabled || orgLoading}>
         {orgLoading ? "Updating…" : "Update Organization"}
       </Button>
+      {#if orgStatus?.type === "success"}
+        <a href="/">View organization chart</a>
+      {/if}
     </form>
   </div>
 </Container>

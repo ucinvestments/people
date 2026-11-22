@@ -2,6 +2,12 @@
 Configuration for UCOP scraper system.
 """
 
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
 # Organization definitions
 # UCOP Organizations (in handlers/ucop/ directory)
 UCOP_ORGANIZATIONS = {
@@ -103,8 +109,8 @@ SCRAPER_SETTINGS = {
 
 # Flask settings
 FLASK_CONFIG = {
-    "DEBUG": True,
-    "HOST": "0.0.0.0",
+    "DEBUG": os.getenv("FLASK_DEBUG", "").lower() in {"1", "true"},
+    "HOST": os.getenv("FLASK_HOST", "0.0.0.0"),
     "PORT": 5000,
-    "SECRET_KEY": "ucop-scraper-secret-key-change-in-production"
+    "SECRET_KEY": os.getenv("SECRET_KEY"),
 }
