@@ -1,7 +1,8 @@
 <script lang="ts">
+  import AppointmentCorrection from "./AppointmentCorrection.svelte";
   import type { PageProps } from "./$types";
 
-  let { data }: PageProps = $props();
+  let { data, form }: PageProps = $props();
 
   const dateFormat = new Intl.DateTimeFormat("en-US", {
     dateStyle: "medium",
@@ -62,6 +63,11 @@
               <dd>Reporting line unknown</dd>
             {/if}
           </dl>
+          <AppointmentCorrection
+            id={appointment.id}
+            endDate={appointment.end_date}
+            result={form?.appointmentId === appointment.id ? form : undefined}
+          />
         </li>
       {/each}
     </ul>
