@@ -130,6 +130,21 @@ Open the URL printed by Vite. Select an organization's info button, then **Edit 
 
 Run `setup` on an existing database to add and seed the chart. Subsequent setup runs preserve saved edits. In a hosted environment, set `API_BASE_URL` to the Flask service URL on the SvelteKit server and use HTTPS for both services.
 
+### People and appointments pilot
+
+Open `/directory` to browse branches, see current appointments, and search for people and organizations. A person's profile lists their public appointments and shows the reporting line where one public supervisor can be resolved.
+
+To preview a UC Investments staff snapshot from the official public directory:
+
+```bash
+python -m handlers.ucop.uc_investments.staff_snapshot > investments-snapshot.json
+python -m ingestion investments-snapshot.json
+```
+
+The adapter covers exact matches for Public Equity, Fixed Income, Risk Management, and Data Management and Analytics. Review the snapshot before running `python -m ingestion investments-snapshot.json --apply` against the intended database. The source provides names, titles, and groups. Its source-local identifiers are based on listed names, and reporting lines require separate evidence. See [ingestion and source coverage](ingestion/README.md) for refresh behavior and the coverage inventory.
+
+To run integration tests, set `TEST_DATABASE_URL` to a disposable PostgreSQL database where the test role can create schemas, then run `python -m unittest discover -s tests -v`.
+
 ### Web Interface
 
 #### Start the Flask App
