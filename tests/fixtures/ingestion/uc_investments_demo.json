@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "source": "synthetic-investments-demo",
+  "observed_on": "2026-11-22",
+  "complete": true,
+  "synthetic": true,
+  "organizations": [
+    {"key": "office", "path": ["cio"], "evidence_url": "https://example.invalid/charts/office"},
+    {"key": "investment", "path": ["cio", "investment-management"], "evidence_url": "https://example.invalid/charts/investment"}
+  ],
+  "people": [
+    {"key": "demo-person", "first_name": "Example", "last_name": "Analyst", "evidence_url": "https://example.invalid/people/demo-person"},
+    {"key": "demo-supervisor", "first_name": "Example", "last_name": "Supervisor", "evidence_url": "https://example.invalid/people/demo-supervisor"}
+  ],
+  "positions": [
+    {"key": "office-adviser", "organization": "office", "title": "Demonstration Adviser", "is_public": true, "evidence_url": "https://example.invalid/positions/adviser"},
+    {"key": "branch-analyst", "organization": "investment", "title": "Demonstration Analyst", "is_public": true, "evidence_url": "https://example.invalid/positions/analyst"},
+    {"key": "branch-director", "organization": "investment", "title": "Demonstration Director", "is_public": true, "evidence_url": "https://example.invalid/positions/director"}
+  ],
+  "appointments": [
+    {"key": "adviser-appointment", "person": "demo-person", "position": "office-adviser", "is_public": true, "evidence_url": "https://example.invalid/appointments/adviser"},
+    {"key": "analyst-appointment", "person": "demo-person", "position": "branch-analyst", "is_public": true, "evidence_url": "https://example.invalid/appointments/analyst"},
+    {"key": "director-appointment", "person": "demo-supervisor", "position": "branch-director", "is_public": true, "evidence_url": "https://example.invalid/appointments/director"}
+  ],
+  "reporting": [
+    {"key": "analyst-reporting", "position": "branch-analyst", "supervisor": "branch-director", "is_public": true, "evidence_url": "https://example.invalid/reporting/analyst"}
+  ]
+}
