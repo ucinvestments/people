@@ -5,7 +5,7 @@ Manages database schema versions and applies migrations in order.
 """
 
 import logging
-import importlib
+import importlib.util
 from pathlib import Path
 from typing import List, Tuple, Optional
 

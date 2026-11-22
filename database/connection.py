@@ -40,6 +40,10 @@ class DatabaseConnection:
 
     @contextmanager
     def transaction(self):
+        if self.connection is not None:
+            with self.connection.transaction():
+                yield self
+            return
         with get_connection() as connection:
             yield DatabaseConnection(connection)
 

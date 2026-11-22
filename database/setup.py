@@ -15,13 +15,13 @@ from dotenv import load_dotenv
 
 from database import (
     get_db_connection,
-    create_all_tables,
     drop_all_tables,
     CategoryModel,
     OrganizationModel,
 )
 from database.schema.categories import seed_categories
 from database.connection import close_db
+from database.migrations.runner import MigrationRunner
 from database.organization_chart import initialize_organization_chart
 
 logging.basicConfig(
@@ -51,14 +51,18 @@ def setup_database(drop_existing=False):
             if response.lower() != 'yes':
                 logger.info("Aborted.")
                 return
-            drop_all_tables(db)
+        with db.transaction() as transaction:
+            with transaction.get_cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_xact_lock(hashtext(current_schema()))")
+            migrations = MigrationRunner(transaction)
+            if drop_existing:
+                migrations.migrate_down()
+                drop_all_tables(transaction)
+            migrations.migrate_up()
 
-        logger.info("Creating database tables...")
-        create_all_tables(db)
-
-        logger.info("Seeding categories...")
-        seed_categories(db)
-        initialize_organization_chart(db)
+            logger.info("Seeding categories...")
+            seed_categories(transaction)
+            initialize_organization_chart(transaction)
 
         logger.info("Database setup completed successfully!")
 
