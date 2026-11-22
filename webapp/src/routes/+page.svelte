@@ -133,7 +133,10 @@
         <Icon icon="mdi:close" />
       </button>
       <h2 id="modal-title" class="modal-title">{selectedOrg.name}</h2>
-      <a href={`/edit?organization=${encodeURIComponent(selectedOrg.id)}#edit-organization`}>Edit organization</a>
+      <div class="modal-links">
+        <a href={`/directory/organizations/${encodeURIComponent(selectedOrg.id)}`}>View in directory</a>
+        <a href={`/edit?organization=${encodeURIComponent(selectedOrg.id)}#edit-organization`}>Edit organization</a>
+      </div>
 
       <div class="modal-field">
         <h3 class="field-label">Type</h3>
@@ -306,6 +309,19 @@
     font-weight: 700;
     color: var(--pri);
     margin: 0 2rem 1.5rem 0;
+  }
+
+  .modal-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    margin-bottom: 1rem;
+  }
+
+  .modal-links a {
+    color: var(--pri);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
 
   .modal-field {
