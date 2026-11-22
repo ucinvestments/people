@@ -9,14 +9,8 @@ CHART_ROOT_PATH = "chart:uc"
 
 
 def initialize_organization_chart(db):
-    """Upgrade existing databases and seed the chart once in one transaction."""
+    """Seed the chart once in one transaction."""
     with db.transaction() as transaction:
-        with transaction.get_cursor() as cursor:
-            cursor.execute("""
-                ALTER TABLE organizations ADD COLUMN IF NOT EXISTS chart_type TEXT
-                CHECK (chart_type IN ('office', 'department', 'team', 'committee', 'position'))
-            """)
-
         organizations = OrganizationModel(transaction)
         if organizations.find_by_directory_path(CHART_ROOT_PATH):
             return

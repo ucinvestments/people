@@ -19,12 +19,14 @@ from common.utils import (
     load_scraper_module
 )
 from handlers.API import organizations_api, people_api
+from handlers.API.directory.routes import directory_api
 
 
 app = Flask(__name__)
 app.config.update(FLASK_CONFIG)
 app.register_blueprint(organizations_api)
 app.register_blueprint(people_api)
+app.register_blueprint(directory_api)
 
 # Track running scrapers
 running_scrapers = {}
