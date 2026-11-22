@@ -14,8 +14,9 @@ PUBLIC_ORGANIZATIONS = """
     )
 """
 
+# The person query uses this twice. Inlining keeps both lookups selective.
 PUBLIC_APPOINTMENTS = PUBLIC_ORGANIZATIONS + """
-    , public_appointments AS (
+    , public_appointments AS NOT MATERIALIZED (
         SELECT a.id, a.person_id, a.position_id, a.start_date, a.end_date,
             p.organization_id, p.title,
             trim(concat_ws(' ', coalesce(nullif(person.preferred_name, ''), person.first_name),
