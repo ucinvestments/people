@@ -48,16 +48,24 @@
       </div>
     </a>
 
-    <button class="burger-btn" onclick={toggle} aria-label="Toggle menu">
+    <button
+      class="burger-btn"
+      onclick={toggle}
+      aria-label="Toggle menu"
+      aria-expanded={mobileOpen}
+      aria-controls="primary-navigation"
+    >
       <Icon icon={mobileOpen ? "mdi:close" : "mdi:menu"} class="burger-icon" />
     </button>
 
-    <div class="nav-links" class:mobile-open={mobileOpen}>
+    <div id="primary-navigation" class="nav-links" class:mobile-open={mobileOpen}>
       {#each links as link}
         <a
           href={link.href}
           class="nav-link"
-          class:active={$page.url.pathname === link.href}
+          class:active={$page.url.pathname === link.href ||
+            (link.href !== "/" && $page.url.pathname.startsWith(`${link.href}/`))}
+          aria-current={$page.url.pathname === link.href ? "page" : undefined}
           class:external={link.external}
           target={link.external ? "_blank" : undefined}
           rel={link.external ? "noopener noreferrer" : undefined}
@@ -190,7 +198,7 @@
     color: var(--pri);
   }
 
-  @media (max-width: 768px) {
+  @media (max-width: 840px) {
     .burger-btn {
       display: block;
     }

@@ -9,6 +9,7 @@
 
   const navLinks = [
     { href: "/", label: "Org Chart", icon: "mdi:sitemap" },
+    { href: "/directory", label: "Directory", icon: "mdi:account-search" },
     { href: "/create", label: "Create", icon: "mdi:plus-circle" },
     { href: "/edit", label: "Edit", icon: "mdi:pencil" },
     {
@@ -21,6 +22,7 @@
 
   const footerLinks = [
     { href: "/", label: "Org Chart" },
+    { href: "/directory", label: "Directory" },
     { href: "/create", label: "Create Records" },
     { href: "/edit", label: "Edit Records" },
   ];
