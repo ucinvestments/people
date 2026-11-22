@@ -132,7 +132,7 @@ Run `setup` on an existing database to add and seed the chart. Subsequent setup 
 
 ### People and appointments pilot
 
-Open `/directory` to browse branches, see current appointments, and search for people and organizations. A person's profile lists their public appointments and shows the reporting line where one public supervisor can be resolved.
+Open `/directory` to browse branches, see current appointments, and search for people and organizations. A person's profile lists their public appointments and shows the reporting line where one public supervisor can be resolved. An editor can open **Correct end date** on an appointment and save a correction using the configured editor key.
 
 To preview a UC Investments staff snapshot from the official public directory:
 
@@ -141,7 +141,11 @@ python -m handlers.ucop.uc_investments.staff_snapshot > investments-snapshot.jso
 python -m ingestion investments-snapshot.json
 ```
 
-The adapter covers exact matches for Public Equity, Fixed Income, Risk Management, and Data Management and Analytics. Review the snapshot before running `python -m ingestion investments-snapshot.json --apply` against the intended database. The source provides names, titles, and groups. Its source-local identifiers are based on listed names, and reporting lines require separate evidence. See [ingestion and source coverage](ingestion/README.md) for refresh behavior and the coverage inventory.
+The adapter covers exact matches for Public Equity, Fixed Income, Risk Management, and Data Management and Analytics. The source provides names, titles, and groups. Its source-local identifiers are based on listed names, and reporting lines require separate evidence.
+
+For governor-appointed Regents, run `python -m handlers.board_of_regents.directory_snapshot > regents-snapshot.json` and validate it with `python -m ingestion regents-snapshot.json`. This source uses official biography identifiers and published term dates.
+
+Review each snapshot before adding `--apply` to the ingestion command against the intended database. See [ingestion and source coverage](ingestion/README.md) for refresh behavior and the coverage inventory.
 
 To run integration tests, set `TEST_DATABASE_URL` to a disposable PostgreSQL database where the test role can create schemas, then run `python -m unittest discover -s tests -v`.
 
