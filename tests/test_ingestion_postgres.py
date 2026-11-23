@@ -11,6 +11,7 @@ import psycopg
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
+from app import app
 from database.connection import get_connection
 from database.setup import setup_database
 from ingestion.postgres import apply_snapshot
@@ -35,11 +36,21 @@ class SnapshotImportTests(unittest.TestCase):
         self.addCleanup(remove_schema)
         options = conninfo_to_dict(database_url).get("options", "")
         test_url = make_conninfo(database_url, options=f"{options} -c search_path={schema}".strip())
-        environment = patch.dict(os.environ, {"DATABASE_URL": test_url})
+        environment = patch.dict(os.environ, {
+            "DATABASE_URL": test_url,
+            "UC_ORGANISATIONS_EDITOR_KEY": "synthetic-review-key",
+        })
         environment.start()
         self.addCleanup(environment.stop)
         setup_database()
         self.snapshot = json.loads(FIXTURE.read_text(encoding="utf-8"))
+        self.client = app.test_client()
+        self.editor = {"Authorization": "Bearer synthetic-review-key"}
+
+    def review_items(self):
+        response = self.client.get("/api/directory/reviews", headers=self.editor)
+        self.assertEqual(response.status_code, 200)
+        return response.json["items"]
 
     def test_repeat_import_retains_canonical_appointments_and_reviewed_edits(self):
         apply_snapshot(self.snapshot)
@@ -88,6 +99,55 @@ class SnapshotImportTests(unittest.TestCase):
         self.assertEqual(retained, 2)
         self.assertIn(("Demonstration Adviser",), titles)
         self.assertNotIn(("Unreviewed Title",), titles)
+        self.assertEqual(self.client.get("/api/directory/reviews").status_code, 401)
+        item, = self.review_items()
+        self.assertEqual(item["issue"], "source_conflict")
+        self.assertEqual(item["details"]["incoming"]["title"], "Unreviewed Title")
+        path = f"/api/directory/reviews/{item['id']}"
+        with self.assertRaises(SnapshotError):
+            apply_snapshot(self.snapshot)
+        self.assertEqual(self.review_items()[0]["id"], item["id"])
+        self.assertEqual(self.client.put(
+            path, headers=self.editor, json={"revision": item["revision"]}
+        ).status_code, 200)
+        with self.assertRaises(SnapshotError):
+            apply_snapshot(self.snapshot)
+        self.assertEqual(self.review_items(), [])
+        self.snapshot["positions"][0]["title"] = "Different Unreviewed Title"
+        with self.assertRaises(SnapshotError):
+            apply_snapshot(self.snapshot)
+        reopened, = self.review_items()
+        self.assertEqual(reopened["id"], item["id"])
+        self.assertEqual(self.client.put(
+            path, headers=self.editor, json={"revision": item["revision"]}
+        ).status_code, 409)
+
+    def test_missing_appointment_is_queued_until_it_reappears_and_keeps_canonical_role(self):
+        apply_snapshot(self.snapshot)
+        missing = self.snapshot["appointments"].pop(0)
+        self.snapshot["observed_on"] = "2026-11-23"
+        apply_snapshot(self.snapshot)
+        item, = self.review_items()
+        self.assertEqual(item["issue"], "missing_appointment")
+        self.assertEqual(item["external_id"], missing["key"])
+        with get_connection() as connection:
+            count, = connection.execute("SELECT count(*) FROM directory_appointments").fetchone()
+        self.assertEqual(count, 3)
+        self.snapshot["appointments"].append(missing)
+        apply_snapshot(self.snapshot)
+        self.assertEqual(self.review_items(), [])
+
+    def test_cross_source_name_matches_are_candidates_with_separate_canonical_people(self):
+        apply_snapshot(self.snapshot)
+        self.snapshot["source"] = "second-synthetic-source"
+        self.snapshot["observed_on"] = "2026-11-23"
+        apply_snapshot(self.snapshot)
+        items = self.review_items()
+        self.assertTrue(items)
+        self.assertTrue(all(item["issue"] == "possible_duplicate" for item in items))
+        analyst = next(item for item in items if item["external_id"] == "demo-person")
+        self.assertEqual(len(analyst["details"]["candidate_person_ids"]), 1)
+        self.assertNotIn(analyst["canonical_id"], analyst["details"]["candidate_person_ids"])
 
     def test_rejects_reporting_cycle_across_snapshots(self):
         apply_snapshot(self.snapshot)

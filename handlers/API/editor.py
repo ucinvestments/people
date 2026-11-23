@@ -10,7 +10,10 @@ from psycopg import DataError, IntegrityError
 def require_editor():
     if request.method not in {"POST", "PUT"}:
         return None
+    return authenticate_editor()
 
+
+def authenticate_editor():
     editor_key = os.getenv("UC_ORGANISATIONS_EDITOR_KEY")
     if not editor_key:
         return jsonify(error="Editing is disabled until an editor key is configured."), 503

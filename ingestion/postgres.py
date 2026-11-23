@@ -9,6 +9,7 @@ from psycopg.types.json import Jsonb
 
 from database.connection import get_connection
 from database.organization_chart import CHART_ROOT_PATH
+from database.repositories import directory_review
 
 from .snapshot import SnapshotError, validate_snapshot
 
@@ -32,6 +33,18 @@ class ImportResult:
     reused: int = 0
 
 
+class _SourceConflict(SnapshotError):
+    def __init__(self, message, kind, record, binding):
+        super().__init__(message)
+        self.kind = kind
+        self.record = record
+        self.binding = binding
+
+
+class _CanonicalConflict(SnapshotError):
+    pass
+
+
 def apply_snapshot(snapshot):
     """Import new stable keys and preserve reviewed canonical values on refresh."""
     snapshot = validate_snapshot(snapshot)
@@ -40,8 +53,7 @@ def apply_snapshot(snapshot):
 
     source = snapshot["source"]
     observed = datetime.combine(date.fromisoformat(snapshot["observed_on"]), time(), timezone.utc)
-    result = ImportResult()
-    bindings = {}
+    conflict = None
     with get_connection() as connection, connection.cursor(row_factory=dict_row) as cursor:
         cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (source,))
         cursor.execute("""
@@ -51,23 +63,56 @@ def apply_snapshot(snapshot):
         if latest is not None and latest > observed:
             raise SnapshotError("Snapshot predates the latest observation for this source")
 
-        for group, (kind, table) in ENTITIES.items():
-            bindings[group] = {}
-            for record in snapshot[group]:
-                identifier, created = _apply_record(
-                    cursor, source, observed, group, kind, table, record, bindings
-                )
-                bindings[group][record["key"]] = identifier
-                if created:
-                    result.created += 1
-                else:
-                    result.reused += 1
+        try:
+            with connection.transaction():
+                result = _apply_records(cursor, source, observed, snapshot)
+        except _SourceConflict as error:
+            # The savepoint has rolled back the snapshot. Keep the review item under the source lock.
+            conflict = error
+            directory_review.record_issue(
+                cursor, source, error.kind, error.record["key"], "source_conflict",
+                error.binding["record_id"], error.record["evidence_url"],
+                {
+                    "previous": error.binding["observed_payload"],
+                    "incoming": _source_payload(error.record),
+                },
+                observed.date(),
+            )
+    if conflict is not None:
+        raise conflict
     return result
+
+
+def _apply_records(cursor, source, observed, snapshot):
+    result = ImportResult()
+    bindings = {}
+    for group, (kind, table) in ENTITIES.items():
+        bindings[group] = {}
+        for record in snapshot[group]:
+            identifier, created = _apply_record(
+                cursor, source, observed, group, kind, table, record, bindings
+            )
+            bindings[group][record["key"]] = identifier
+            if created:
+                result.created += 1
+            else:
+                result.reused += 1
+        directory_review.clear_issues(
+            cursor, source, kind, "source_conflict", list(bindings[group]), observed.date()
+        )
+    directory_review.track_missing_appointments(
+        cursor, source, list(bindings["appointments"]), observed.date()
+    )
+    return result
+
+
+def _source_payload(record):
+    return {field: value for field, value in record.items() if field not in {"key", "evidence_url"}}
 
 
 def _apply_record(cursor, source, observed, group, kind, table, record, bindings):
     key = (source, kind, record["key"])
-    payload = {field: value for field, value in record.items() if field not in {"key", "evidence_url"}}
+    payload = _source_payload(record)
     cursor.execute("""
         SELECT record_id, observed_payload
         FROM directory_source_records
@@ -79,17 +124,37 @@ def _apply_record(cursor, source, observed, group, kind, table, record, bindings
         identifier = binding["record_id"]
         saved = _read_record(cursor, table, {"id": identifier})
         if saved is None:
-            raise SnapshotError(f"The canonical {kind} for key {record['key']} is missing. Review the binding.")
+            raise _SourceConflict(
+                f"The canonical {kind} for key {record['key']} is missing. Review the binding.",
+                kind, record, binding,
+            )
         if binding["observed_payload"] != payload:
             incoming = _canonical_values(cursor, group, record, bindings)
             if not _matches(saved, incoming):
-                raise SnapshotError(f"Source changes to {kind} {record['key']} require review")
+                raise _SourceConflict(
+                    f"Source changes to {kind} {record['key']} require review", kind, record, binding
+                )
     else:
         payload_values = _canonical_values(cursor, group, record, bindings)
         if group == "organizations":
             identifier = payload_values["id"]
         else:
-            identifier, created = _insert_record(cursor, group, table, payload_values)
+            try:
+                identifier, created = _insert_record(cursor, group, table, payload_values)
+            except _CanonicalConflict as error:
+                raise _SourceConflict(
+                    str(error), kind, record, {"record_id": None, "observed_payload": None}
+                ) from error
+        if group == "people":
+            candidates = directory_review.duplicate_person_ids(
+                cursor, source, record["first_name"], record["last_name"]
+            )
+            if candidates:
+                directory_review.record_issue(
+                    cursor, source, kind, record["key"], "possible_duplicate",
+                    identifier, record["evidence_url"],
+                    {"incoming": payload, "candidate_person_ids": candidates}, observed.date(),
+                )
 
     cursor.execute("""
         INSERT INTO directory_source_records
@@ -183,7 +248,7 @@ def _insert_record(cursor, group, table, values):
     identity = {field: values[field] for field in IDENTITY_FIELDS.get(group, ())}
     existing = _read_record(cursor, table, identity) if identity else None
     if existing is None or not _matches(existing, values):
-        raise SnapshotError(f"The new {ENTITIES[group][0]} conflicts with a canonical record")
+        raise _CanonicalConflict(f"The new {ENTITIES[group][0]} conflicts with a canonical record")
     return existing["id"], False
 
 
