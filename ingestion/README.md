@@ -1,5 +1,7 @@
 # UC directory source snapshots
 
+See [scheduled directory refresh checks](refresh.md) for cadence, staging, and freshness monitoring.
+
 A source adapter produces a JSON snapshot. An operator can validate it offline before applying it to an initialized directory database. The test fixture contains synthetic people and roles anchored to the seeded chart. Use it with a disposable database.
 
 ```sh

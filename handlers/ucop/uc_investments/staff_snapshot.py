@@ -3,7 +3,7 @@
 import hashlib
 import json
 import unicodedata
-from datetime import date
+from datetime import datetime, timezone
 
 import requests
 from bs4 import BeautifulSoup
@@ -99,11 +99,17 @@ def _cells(row):
     ]
 
 
+def fetch_snapshot():
+    response = requests.get(STAFF_URL, timeout=15)
+    response.raise_for_status()
+    if response.url != STAFF_URL:
+        raise ValueError("The official staff listing redirected to an unexpected URL.")
+    return build_snapshot(response.text, datetime.now(timezone.utc).date())
+
+
 def main():
     try:
-        response = requests.get(STAFF_URL, timeout=15)
-        response.raise_for_status()
-        snapshot = build_snapshot(response.text, date.today())
+        snapshot = fetch_snapshot()
     except (requests.RequestException, ValueError) as error:
         raise SystemExit(str(error)) from error
     print(json.dumps(snapshot, ensure_ascii=False, indent=2))
