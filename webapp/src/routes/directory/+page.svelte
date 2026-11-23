@@ -8,3 +8,5 @@
 <svelte:head><title>UC Directory | UC Organisations</title></svelte:head>
 
 <DirectoryBranch branch={data.branch} />
+
+<p><a href="/directory/review">Review source changes</a></p>

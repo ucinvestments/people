@@ -6,8 +6,8 @@ from flask import Blueprint, g, jsonify, request
 from psycopg import Error
 
 from database import get_db_connection
-from database.repositories import directory
-from handlers.API.editor import database_error, require_editor
+from database.repositories import directory, directory_review
+from handlers.API.editor import authenticate_editor, database_error, require_editor
 
 directory_api = Blueprint("directory_api", __name__, url_prefix="/api/directory")
 directory_api.register_error_handler(Error, database_error)
@@ -82,6 +82,30 @@ def search():
     if not query:
         return jsonify(results=[], next_offset=None)
     return jsonify(directory.search_directory(get_db_connection(), query, offset))
+
+
+@directory_api.get("/reviews")
+def list_reviews():
+    denied = authenticate_editor()
+    if denied is not None:
+        return denied
+    try:
+        offset = _offset("offset")
+    except ValueError as error:
+        return _invalid(str(error))
+    return jsonify(directory_review.open_items(get_db_connection(), offset))
+
+
+@directory_api.put("/reviews/<int:item_id>")
+def acknowledge_review(item_id):
+    payload = request.get_json(silent=True)
+    revision = payload.get("revision") if isinstance(payload, dict) else None
+    if not _positive_id(item_id) or not _positive_id(revision):
+        return _invalid("Provide a valid review item and revision.")
+    item = directory_review.acknowledge(get_db_connection(), item_id, revision)
+    if item is None:
+        return jsonify(error="This review item has changed. Reload the queue and try again."), 409
+    return jsonify(item)
 
 
 def _optional_date(payload, field):
