@@ -97,17 +97,21 @@ def build_snapshot(html, observed_on):
     })
 
 
+def fetch_snapshot():
+    response = requests.get(
+        LEADERSHIP_URL,
+        headers={"User-Agent": SCRAPER_SETTINGS["user_agent"]},
+        timeout=SCRAPER_SETTINGS["timeout"],
+    )
+    response.raise_for_status()
+    if response.url != LEADERSHIP_URL:
+        raise SnapshotError("The official roster redirected to an unexpected URL")
+    return build_snapshot(response.text, datetime.now(timezone.utc).date().isoformat())
+
+
 def main():
     try:
-        response = requests.get(
-            LEADERSHIP_URL,
-            headers={"User-Agent": SCRAPER_SETTINGS["user_agent"]},
-            timeout=SCRAPER_SETTINGS["timeout"],
-        )
-        response.raise_for_status()
-        if response.url != LEADERSHIP_URL:
-            raise SnapshotError("The official roster redirected to an unexpected URL")
-        snapshot = build_snapshot(response.text, datetime.now(timezone.utc).date().isoformat())
+        snapshot = fetch_snapshot()
     except (SnapshotError, requests.RequestException) as error:
         raise SystemExit(f"Cannot build Academic Council snapshot. {error}") from error
     print(json.dumps(snapshot, indent=2, ensure_ascii=False))

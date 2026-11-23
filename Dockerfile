@@ -29,7 +29,7 @@ COPY . .
 COPY docker-entrypoint.sh /app/docker-entrypoint.sh
 
 # Create necessary directories
-RUN mkdir -p logs
+RUN mkdir -p logs && mkdir -m 700 refresh-stage
 
 # Create non-root user for security
 RUN useradd -m -u 1000 scraper && \

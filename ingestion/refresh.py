@@ -11,6 +11,7 @@ from psycopg import Error
 from psycopg.rows import dict_row
 
 from database.connection import get_connection
+from handlers.academic_senate.directory_snapshot import fetch_snapshot as fetch_senate
 from handlers.board_of_regents.directory_snapshot import fetch_snapshot as fetch_regents
 from handlers.ucop.uc_investments.staff_snapshot import fetch_snapshot as fetch_investments
 
@@ -20,6 +21,7 @@ from .snapshot import SnapshotError, validate_snapshot
 SOURCES = {
     "uc-investments-staff-listing": fetch_investments,
     "uc-regents-appointed": fetch_regents,
+    "uc-academic-council-leadership": fetch_senate,
 }
 DEFAULT_INTERVAL_HOURS = 24
 

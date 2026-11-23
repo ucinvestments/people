@@ -1,6 +1,6 @@
 # Scheduled directory refresh checks
 
-The refresh command fetches the official UC Investments staff listing and appointed Regents roster. It validates only sources that are due and records each attempted result in PostgreSQL. Applying a snapshot remains a separate operator action.
+The refresh command fetches the official UC Investments staff listing, appointed Regents roster, and Academic Council leadership roster. It validates only sources that are due and records each attempted result in PostgreSQL. Applying a snapshot remains a separate operator action.
 
 ## Run and review
 
@@ -38,6 +38,16 @@ python -m ingestion.refresh --config /absolute/private/uc-refresh-cadence.json s
 For a deliberate retry, add `--force` after `run`. Add `--source uc-regents-appointed` after either subcommand to select one source. When another worker holds the source lock, the command reports `busy` and waits for a future invocation.
 
 ## Schedule the checks
+
+After running database setup, start the Compose worker to check sources every 15 minutes. Each due source stages its snapshot in the worker's private persistent volume.
+
+```sh
+docker compose --profile refresh up -d directory-refresh
+docker compose logs --tail 20 directory-refresh
+docker compose exec directory-refresh python -m ingestion.refresh status
+```
+
+Review staged files under `/app/refresh-stage` inside the worker. Use `docker compose cp directory-refresh:/app/refresh-stage/SNAPSHOT.json ./SNAPSHOT.json` to save an exact file for review and apply.
 
 For example, add an entry like this to the operator's crontab. Replace the paths with the deployment's checkout, Python environment, and private staging directory. The app loads `DATABASE_URL` the same way it does for the other ingestion commands.
 

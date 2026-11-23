@@ -19,3 +19,26 @@ services:
       - PYTHONUNBUFFERED=1
     restart: unless-stopped
 
+  directory-refresh:
+    profiles: [refresh]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while :; do
+          python -m ingestion.refresh run --stage-dir /app/refresh-stage
+          sleep 900
+        done
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+    volumes:
+      - directory_refresh_stage:/app/refresh-stage
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+
+volumes:
+  directory_refresh_stage:
+
