@@ -128,19 +128,23 @@ def build_snapshot(html, observed_on):
     })
 
 
+def fetch_snapshot():
+    response = requests.get(
+        MEMBERS_URL,
+        headers={"User-Agent": SCRAPER_SETTINGS["user_agent"]},
+        timeout=SCRAPER_SETTINGS["timeout"],
+    )
+    response.raise_for_status()
+    if response.url != MEMBERS_URL:
+        raise SnapshotError("The official roster redirected to an unexpected URL")
+    return build_snapshot(response.text, datetime.now(timezone.utc).date().isoformat())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.parse_args()
     try:
-        response = requests.get(
-            MEMBERS_URL,
-            headers={"User-Agent": SCRAPER_SETTINGS["user_agent"]},
-            timeout=SCRAPER_SETTINGS["timeout"],
-        )
-        response.raise_for_status()
-        if response.url != MEMBERS_URL:
-            raise SnapshotError("The official roster redirected to an unexpected URL")
-        snapshot = build_snapshot(response.text, datetime.now(timezone.utc).date().isoformat())
+        snapshot = fetch_snapshot()
     except (SnapshotError, requests.RequestException) as error:
         parser.exit(1, f"Cannot build Regents snapshot: {error}\n")
     print(json.dumps(snapshot, indent=2, ensure_ascii=False))
