@@ -134,6 +134,8 @@ Run `setup` on an existing database to add and seed the chart. Subsequent setup 
 
 Open `/directory` to browse branches, see current appointments, and search for people and organizations. A person's profile lists their public appointments and shows the reporting line where one public supervisor can be resolved. An editor can open **Correct end date** on an appointment and save a correction using the configured editor key.
 
+For multiple editors, set `UC_ORGANISATIONS_EDITOR_ACCOUNTS` to a JSON object keyed by individual account name. Generate a unique token for each editor and store its lowercase SHA-256 digest in `token_sha256`. An `organization_ids` array grants appointment access to the listed units. Use `null` for an administrator who can manage any unit and edit people and organizations. Each person uses their own token in the editor key field. Named-account mode disables the shared pilot key. Appointment changes log the account, timestamp, and old and new state in `directory_appointment_audit`.
+
 To preview a UC Investments staff snapshot from the official public directory:
 
 ```bash

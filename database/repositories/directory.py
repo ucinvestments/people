@@ -1,5 +1,7 @@
 """Read the public directory and update canonical appointments."""
 
+from psycopg.types.json import Jsonb
+
 from database.organization_chart import CHART_ROOT_PATH
 
 PAGE_SIZE = 25
@@ -193,28 +195,61 @@ def search_directory(db, query, offset):
     return {"results": rows, "next_offset": next_offset}
 
 
-def create_appointment(db, person_id, position_id, start_date, end_date, is_public):
+class OutsideOrganizationScope(Exception):
+    """The target position is unavailable to this editor."""
+
+
+def _record_appointment_edit(cursor, record, actor, action, previous=None):
+    cursor.execute("""
+        INSERT INTO directory_appointment_audit
+            (appointment_id, editor_name, action, previous_state, new_state)
+        VALUES (%s, %s, %s, %s, %s)
+    """, (record["id"], actor, action, Jsonb(previous) if previous else None, Jsonb(record["state"])))
+
+
+def create_appointment(db, person_id, position_id, start_date, end_date, is_public, *, actor, organization_ids):
     with db.get_cursor() as cursor:
+        if organization_ids is not None:
+            cursor.execute("""
+                SELECT organization_id FROM directory_positions WHERE id = %s FOR SHARE
+            """, (position_id,))
+            position = cursor.fetchone()
+            if position is None or position["organization_id"] not in organization_ids:
+                raise OutsideOrganizationScope()
         cursor.execute("""
             INSERT INTO directory_appointments
                 (person_id, position_id, start_date, end_date, is_public, editor_updated_at)
             VALUES (%s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
             ON CONFLICT (person_id, position_id, coalesce(start_date, '-infinity'::date)) DO NOTHING
-            RETURNING id
+            RETURNING id, to_jsonb(directory_appointments) AS state
         """, (person_id, position_id, start_date, end_date, is_public))
         record = cursor.fetchone()
+        if record is not None:
+            _record_appointment_edit(cursor, record, actor, "create")
     return record["id"] if record else None
 
 
-def update_appointment(db, appointment_id, changes):
+def update_appointment(db, appointment_id, changes, *, actor, organization_ids):
     with db.get_cursor() as cursor:
+        cursor.execute("""
+            SELECT to_jsonb(appointment) AS state, position.organization_id
+            FROM directory_appointments appointment
+            JOIN directory_positions position ON position.id = appointment.position_id
+            WHERE appointment.id = %s
+            FOR UPDATE OF appointment FOR SHARE OF position
+        """, (appointment_id,))
+        previous = cursor.fetchone()
+        if previous is None or (
+            organization_ids is not None and previous["organization_id"] not in organization_ids
+        ):
+            return None
         cursor.execute("""
             UPDATE directory_appointments
             SET end_date = CASE WHEN %(set_end_date)s THEN %(end_date)s ELSE end_date END,
                 is_public = coalesce(%(is_public)s, is_public),
                 editor_updated_at = CURRENT_TIMESTAMP
             WHERE id = %(id)s
-            RETURNING id
+            RETURNING id, to_jsonb(directory_appointments) AS state
         """, {
             "set_end_date": "end_date" in changes,
             "end_date": changes.get("end_date"),
@@ -222,4 +257,5 @@ def update_appointment(db, appointment_id, changes):
             "id": appointment_id,
         })
         record = cursor.fetchone()
+        _record_appointment_edit(cursor, record, actor, "update", previous["state"])
     return record["id"] if record else None

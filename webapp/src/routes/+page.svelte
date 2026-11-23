@@ -60,7 +60,7 @@
 
 <Hero
   title="UC Organization Chart"
-  subtitle="Explore UC organizations and reporting lines. Current coverage includes UC Investments and related leadership and governance."
+  subtitle="Explore organizations across UC and browse appointments where public roster data is available."
 />
 
 <Container>

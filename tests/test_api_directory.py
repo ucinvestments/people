@@ -1,5 +1,7 @@
 """Integration coverage for directory visibility and appointment corrections."""
 
+import hashlib
+import json
 import os
 import unittest
 from datetime import timedelta
@@ -37,6 +39,7 @@ class DirectoryTests(unittest.TestCase):
         environment.start()
         self.addCleanup(environment.stop)
         setup_database()
+        os.environ.pop("UC_ORGANISATIONS_EDITOR_ACCOUNTS", None)
         self.client = app.test_client()
         self.editor = {"Authorization": "Bearer synthetic-editor-key"}
 
@@ -158,3 +161,36 @@ class DirectoryTests(unittest.TestCase):
         public_ids = [item["id"] for item in self.client.get(person_url).json["appointments"]]
         self.assertIn(future.json["id"], public_ids)
         self.assertNotIn(ended.json["id"], public_ids)
+
+    def test_named_editor_is_restricted_and_audit_records_the_actor(self):
+        sample = self._build_directory_fixture()
+        person = self.client.get(f"/api/directory/people/{sample['person_id']}").json
+        other = next(item for item in person["appointments"] if item["organization"]["id"] == sample["second_org"])
+        allowed_path = f"/api/directory/appointments/{sample['first_appointment']}"
+        other_path = f"/api/directory/appointments/{other['id']}"
+        token = "synthetic-named-editor"
+        accounts = {"example-steward": {
+            "token_sha256": hashlib.sha256(token.encode()).hexdigest(),
+            "organization_ids": [sample["first_org"]],
+        }}
+        headers = {"Authorization": "Bearer " + token}
+        day = sample["today"].isoformat()
+
+        with patch.dict(os.environ, {"UC_ORGANISATIONS_EDITOR_ACCOUNTS": json.dumps(accounts)}):
+            self.assertEqual(self.client.put(allowed_path, headers=self.editor, json={"end_date": day}).status_code, 401)
+            self.assertEqual(self.client.put(other_path, headers=headers, json={"end_date": day}).status_code, 404)
+            self.assertEqual(self.client.post("/api/people", headers=headers, json={}).status_code, 403)
+            self.assertEqual(self.client.put(allowed_path, headers=headers, json={"end_date": day}).status_code, 200)
+
+        with get_db_connection().get_cursor() as cursor:
+            cursor.execute("""
+                SELECT appointment_id, editor_name, previous_state->>'end_date' AS old_date,
+                    new_state->>'end_date' AS new_date
+                FROM directory_appointment_audit
+            """)
+            self.assertEqual(cursor.fetchall(), [{
+                "appointment_id": sample["first_appointment"],
+                "editor_name": "example-steward",
+                "old_date": None,
+                "new_date": day,
+            }])

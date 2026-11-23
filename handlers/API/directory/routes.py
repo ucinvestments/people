@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, g, jsonify, request
 from psycopg import Error
 
 from database import get_db_connection
@@ -10,10 +10,15 @@ from database.repositories import directory
 from handlers.API.editor import database_error, require_editor
 
 directory_api = Blueprint("directory_api", __name__, url_prefix="/api/directory")
-directory_api.before_request(require_editor)
 directory_api.register_error_handler(Error, database_error)
 
 MAX_ID = 2**31 - 1
+
+
+@directory_api.before_request
+def authorize_directory_write():
+    scoped_routes = {"directory_api.create_appointment", "directory_api.update_appointment"}
+    return require_editor(allow_scoped=request.endpoint in scoped_routes)
 
 
 @directory_api.after_request
@@ -113,9 +118,14 @@ def create_appointment():
     if start_date and end_date and start_date > end_date:
         return _invalid("The end date must be on or after the start date.")
 
-    appointment_id = directory.create_appointment(
-        get_db_connection(), person_id, position_id, start_date, end_date, is_public
-    )
+    editor = g.directory_editor
+    try:
+        appointment_id = directory.create_appointment(
+            get_db_connection(), person_id, position_id, start_date, end_date, is_public,
+            actor=editor.name, organization_ids=editor.organizations,
+        )
+    except directory.OutsideOrganizationScope:
+        return jsonify(error="Position not found."), 404
     if appointment_id is None:
         return jsonify(error="An appointment already exists for this person, position and start date."), 409
     return jsonify(id=appointment_id), 201
@@ -135,7 +145,11 @@ def update_appointment(appointment_id):
             changes["end_date"] = _optional_date(changes, "end_date")
         except ValueError as error:
             return _invalid(str(error))
-    record_id = directory.update_appointment(get_db_connection(), appointment_id, changes)
+    editor = g.directory_editor
+    record_id = directory.update_appointment(
+        get_db_connection(), appointment_id, changes,
+        actor=editor.name, organization_ids=editor.organizations,
+    )
     if record_id is None:
         return jsonify(error="Appointment not found."), 404
     return jsonify(id=record_id)
